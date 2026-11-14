@@ -63,7 +63,8 @@ const PASSCODE_DJB2 = "bde0d63e"; // 无 WebCrypto 环境（如 file://）的降
 const LOCK_KEY = "ldgzh_pass_v1";
 const isUnlocked = () => { try { return localStorage.getItem(LOCK_KEY) === "1"; } catch { return false; } };
 async function passcodeOk(input) {
-  const code = input.trim();
+  const code = (input || "").trim();
+  if (!code) return false;
   if (typeof crypto !== "undefined" && crypto.subtle) {
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
     const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -180,13 +181,24 @@ const FEATURED = [
 
 /* ---------- 解析数据 ---------- */
 // data.js 以顶层 const S 声明（全局词法作用域，不在 window 上），这里直接引用
+const FEATURED_MAP = new Map(FEATURED.map((f) => [f.name, f]));
 const RAW = typeof S !== "undefined" ? S : [];
-const DATA = RAW.map((r, i) => ({
-  id: i, name: r[0], sector: r[1], sy: r[2], ey: r[3], fund: r[4],
-  cause: r[5], type: r[6], country: r[7],
-  valueEn: r[8], deathEn: r[9],
-  diff: r[10], scal: r[11], mp: r[12], desc: r[13],
-}));
+const DATA = RAW.map((r, i) => {
+  const f = FEATURED_MAP.get(r[0]);
+  const sec = r[1];
+  const causeIdx = r[5];
+  return {
+    id: i, name: r[0], sector: sec, sy: r[2], ey: r[3], fund: r[4],
+    cause: causeIdx, type: r[6], country: r[7],
+    valueEn: r[8], deathEn: r[9],
+    diff: r[10], scal: r[11], mp: r[12], desc: r[13],
+    zh: f ? f.zh : "",
+    epitaph: f ? f.epitaph : "",
+    story: f ? f.story : "",
+    secZh: SECTOR_ZH[sec] ? SECTOR_ZH[sec][0] : sec,
+    causeZh: CAUSE_ZH[causeIdx] ? CAUSE_ZH[causeIdx].zh : "",
+  };
+});
 
 const $ = (sel) => document.querySelector(sel);
 const causeZh = (i) => (CAUSE_ZH[i] ? CAUSE_ZH[i].zh : "未知");
@@ -376,7 +388,21 @@ function dbFiltered() {
     if (sec && r.sector !== sec) return false;
     if (cau !== "" && String(r.cause) !== cau) return false;
     if (cty && r.country !== cty) return false;
-    if (q && !(r.name + " " + r.valueEn + " " + r.type + " " + r.country).toLowerCase().includes(q)) return false;
+    if (q) {
+      const searchTarget = (
+        (r.name || "") + " " +
+        (r.zh || "") + " " +
+        (r.epitaph || "") + " " +
+        (r.story || "") + " " +
+        (r.secZh || "") + " " +
+        (r.causeZh || "") + " " +
+        (r.valueEn || "") + " " +
+        (r.deathEn || "") + " " +
+        (r.type || "") + " " +
+        (r.country || "")
+      ).toLowerCase();
+      if (!searchTarget.includes(q)) return false;
+    }
     return true;
   });
   if (sort === "burn") list.sort((a, b) => b.fund - a.fund);
@@ -400,7 +426,7 @@ function renderDB(reset) {
     <div class="grave" data-name="${esc(r.name)}">
       <div class="grave-head">
         <span class="grave-flag">${flag(r.country)}</span>
-        <span class="grave-name">${esc(r.name)}</span>
+        <span class="grave-name">${r.zh ? `${esc(r.zh)} <small style="opacity:0.75;font-size:0.8em">(${esc(r.name)})</small>` : esc(r.name)}</span>
         <span class="grave-years">${r.sy || "?"}–${r.ey || "?"}</span>
       </div>
       <div class="grave-cause-en">${esc(r.deathEn || r.valueEn || "—")}</div>
