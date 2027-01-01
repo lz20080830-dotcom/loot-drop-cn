@@ -52,7 +52,10 @@ const CC = {
   "Czech Republic": "CZ", Hungary: "HU", "Sri Lanka": "LK", Kazakhstan: "KZ", Morocco: "MA",
   Jordan: "JO", Peru: "PE", Ghana: "GH", Iceland: "IS", Latvia: "LV", Cyprus: "CY",
 };
-const flag = (c) => `<span class="cc">${c ? (CC[c] || c.slice(0, 2).toUpperCase()) : "??"}</span>`;
+const UNKNOWN_CAUSE = { zh: "未知", icon: "❓" };
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const countryCode = (c) => (c ? (CC[c] || String(c).slice(0, 2).toUpperCase()) : "??");
+const flag = (c) => `<span class="cc">${esc(countryCode(c))}</span>`;
 const MP_ZH = { 3: "高", 2: "中", 1: "低" };
 
 /* ---------- 名尸陈列室：手写中文验尸报告（20 例） ---------- */
@@ -167,28 +170,48 @@ const DATA = RAW.map((r, i) => {
   const f = FEATURED_MAP.get(r[0]);
   const sec = r[1];
   const causeIdx = r[5];
-  return {
+  const secZh = SECTOR_ZH[sec] ? SECTOR_ZH[sec][0] : sec;
+  const causeZhStr = CAUSE_ZH[causeIdx] ? CAUSE_ZH[causeIdx].zh : "";
+  const zh = f ? f.zh : "";
+  const epitaph = f ? f.epitaph : "";
+  const story = f ? f.story : "";
+  const item = {
     id: i, name: r[0], sector: sec, sy: r[2], ey: r[3], fund: r[4],
     cause: causeIdx, type: r[6], country: r[7],
     valueEn: r[8], deathEn: r[9],
     diff: r[10], scal: r[11], mp: r[12], desc: r[13],
-    zh: f ? f.zh : "",
-    epitaph: f ? f.epitaph : "",
-    story: f ? f.story : "",
-    secZh: SECTOR_ZH[sec] ? SECTOR_ZH[sec][0] : sec,
-    causeZh: CAUSE_ZH[causeIdx] ? CAUSE_ZH[causeIdx].zh : "",
+    zh, epitaph, story, secZh, causeZh: causeZhStr,
   };
+  item._search = [
+    item.name, item.zh, item.epitaph, item.story, item.secZh, item.causeZh,
+    item.valueEn, item.deathEn, item.type, item.country,
+  ].filter(Boolean).join(" ").toLowerCase();
+  return item;
 });
 
 const $ = (sel) => document.querySelector(sel);
-const causeZh = (i) => (CAUSE_ZH[i] ? CAUSE_ZH[i].zh : "未知");
+const causeInfo = (i) => (CAUSE_ZH[i] || UNKNOWN_CAUSE);
+const causeZh = (i) => causeInfo(i).zh;
 const money = (f) => {
   if (!f) return "";
   if (f >= 1e8) return "$" + (f / 1e8).toFixed(f / 1e8 >= 10 ? 0 : 1) + "亿";
   if (f >= 1e4) return "$" + Math.round(f / 1e4) + "万";
   return "$" + f;
 };
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const bindActivate = (container, selector, handler) => {
+  container.addEventListener("click", (e) => {
+    const el = e.target.closest(selector);
+    if (el && container.contains(el)) handler(el);
+  });
+  container.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const el = e.target.closest(selector);
+    if (el && container.contains(el)) {
+      e.preventDefault();
+      handler(el);
+    }
+  });
+};
 
 /* ---------- 打字机 ---------- */
 const TYPE_LINES = [
@@ -199,6 +222,7 @@ const TYPE_LINES = [
 ];
 (function typewriter() {
   const el = $("#typewriter");
+  if (!el) return;
   let li = 0, ci = 0, deleting = false;
   function tick() {
     const line = TYPE_LINES[li];
@@ -217,9 +241,10 @@ const TYPE_LINES = [
 
 /* ---------- 数字滚动 ---------- */
 function animateCounters(root) {
+  if (!root) return;
   root.querySelectorAll("[data-count]").forEach((el) => {
     const target = parseFloat(el.dataset.count);
-    const dec = parseInt(el.dataset.decimal || "0");
+    const dec = parseInt(el.dataset.decimal || "0", 10);
     const pre = el.dataset.prefix || "", suf = el.dataset.suffix || "";
     const t0 = performance.now(), dur = 1800;
     (function step(t) {
@@ -235,13 +260,14 @@ animateCounters($(".hero"));
 /* ---------- 烧钱排行榜 ---------- */
 (function burnList() {
   const top = [...DATA].filter((r) => r.fund > 0).sort((a, b) => b.fund - a.fund).slice(0, 10);
+  if (!top.length) return;
   const max = top[0].fund;
   const wrap = $("#burn-list");
   wrap.innerHTML = top.map((r, i) => `
-    <div class="burn-row" data-name="${esc(r.name)}">
+    <div class="burn-row" tabindex="0" role="button" data-id="${r.id}">
       <div class="burn-rank">${String(i + 1).padStart(2, "0")}</div>
-      <div class="burn-name">${esc(r.name)}${r.name === "Silicon Valley Bank" ? "" : ""}
-        <small>${flag(r.country)} ${esc(SECTOR_ZH[r.sector] ? SECTOR_ZH[r.sector][0] : r.sector)} · ${r.sy || "?"}–${r.ey || "?"} · ${causeZh(r.cause)}</small>
+      <div class="burn-name">${esc(r.name)}
+        <small>${flag(r.country)} ${esc(r.secZh || "—")} · ${r.sy || "?"}–${r.ey || "?"} · ${esc(causeZh(r.cause))}</small>
       </div>
       <div class="burn-bar-wrap"><div class="burn-bar" data-w="${Math.max(3, Math.round(r.fund / max * 100))}"></div></div>
       <div class="burn-amount">${money(r.fund) || "—"}</div>
@@ -249,24 +275,22 @@ animateCounters($(".hero"));
   requestAnimationFrame(() => requestAnimationFrame(() => {
     wrap.querySelectorAll(".burn-bar").forEach((b) => (b.style.width = b.dataset.w + "%"));
   }));
-  wrap.querySelectorAll(".burn-row").forEach((row) =>
-    row.addEventListener("click", () => openModalByName(row.dataset.name)));
+  bindActivate(wrap, ".burn-row", (row) => openModalById(Number(row.dataset.id), row));
 })();
 
 /* ---------- 死因图谱 ---------- */
 (function causes() {
   const counts = Array(CAUSE_ZH.length).fill(0);
   DATA.forEach((r) => { if (r.cause >= 0 && r.cause < counts.length) counts[r.cause]++; });
-  const total = DATA.length;
-  const icons = CAUSE_ZH.map((c) => c.icon);
+  const total = DATA.length || 1;
   $("#cause-grid").innerHTML = counts.map((n, i) => `
     <div class="cause-card">
       <div class="cause-head">
-        <span class="cause-icon">${icons[i]}</span>
-        <span class="cause-name">${CAUSE_ZH[i].zh}</span>
+        <span class="cause-icon">${CAUSE_ZH[i].icon}</span>
+        <span class="cause-name">${esc(CAUSE_ZH[i].zh)}</span>
         <span class="cause-count">${n}<small>家</small></span>
       </div>
-      <div class="cause-vibe">${CAUSE_VIBE[i]}</div>
+      <div class="cause-vibe">${esc(CAUSE_VIBE[i])}</div>
       <div class="cause-bar-wrap"><div class="cause-bar" data-w="${(n / total * 100).toFixed(1)}"></div></div>
       <div class="cause-pct">占全部尸体的 ${(n / total * 100).toFixed(1)}% // CAUSE_${String(i).padStart(2, "0")}</div>
     </div>`).join("");
@@ -284,22 +308,22 @@ animateCounters($(".hero"));
   const m = {};
   DATA.forEach((r) => { if (r.sector) m[r.sector] = (m[r.sector] || 0) + 1; });
   const arr = Object.entries(m).sort((a, b) => b[1] - a[1]);
-  $("#sector-grid").innerHTML = arr.map(([sec, n]) => {
+  const grid = $("#sector-grid");
+  grid.innerHTML = arr.map(([sec, n]) => {
     const zh = SECTOR_ZH[sec] ? SECTOR_ZH[sec][0] : sec;
     const en = SECTOR_ZH[sec] ? SECTOR_ZH[sec][1] : "";
-    return `<div class="sector-card" data-sector="${esc(sec)}">
+    return `<div class="sector-card" tabindex="0" role="button" data-sector="${esc(sec)}">
       <div class="go">↗</div>
       <div class="sector-zh">${esc(zh)}</div>
       <div class="sector-en">${esc(en)}</div>
       <div class="sector-count">${n}<small> 座墓碑</small></div>
     </div>`;
   }).join("");
-  $("#sector-grid").querySelectorAll(".sector-card").forEach((card) =>
-    card.addEventListener("click", () => {
-      $("#db-sector").value = card.dataset.sector;
-      renderDB(true);
-      $("#database").scrollIntoView({ behavior: "smooth" });
-    }));
+  bindActivate(grid, ".sector-card", (card) => {
+    $("#db-sector").value = card.dataset.sector;
+    renderDB(true);
+    $("#database").scrollIntoView({ behavior: "smooth" });
+  });
 })();
 
 /* ---------- 死亡时间线 ---------- */
@@ -307,6 +331,7 @@ animateCounters($(".hero"));
   const m = {};
   DATA.forEach((r) => { if (r.ey) m[r.ey] = (m[r.ey] || 0) + 1; });
   const years = Object.keys(m).map(Number).sort((a, b) => a - b);
+  if (!years.length) return;
   const max = Math.max(...Object.values(m));
   const color = (y) => (y <= 2003 ? "lg-a-bg" : y <= 2021 ? "lg-b-bg" : "lg-c-bg");
   $("#timeline-chart").innerHTML = years.map((y) => `
@@ -331,28 +356,30 @@ animateCounters($(".hero"));
 
 /* ---------- 名尸陈列室 ---------- */
 function renderFeatured() {
-  const byName = new Map(DATA.map((r) => [r.name, r]));
-  $("#featured-grid").innerHTML = FEATURED.map((f) => {
+  const byName = new Map();
+  DATA.forEach((r) => { if (!byName.has(r.name)) byName.set(r.name, r); });
+  const grid = $("#featured-grid");
+  grid.innerHTML = FEATURED.map((f) => {
     const r = byName.get(f.name);
     if (!r) return "";
+    const ci = causeInfo(r.cause);
     const fundLabel = (f.metricLabel || "融资") + " " + (money(r.fund) || "—");
-    return `<div class="tomb" data-name="${esc(r.name)}">
+    return `<div class="tomb" tabindex="0" role="button" data-id="${r.id}">
       <div class="tomb-top">
         <span class="tomb-flag">${flag(r.country)}</span>
         <span class="tomb-rip">R.I.P. ${r.sy || "?"}–${r.ey || "?"}</span>
       </div>
-      <div class="tomb-name">${f.zh}<small>${esc(r.name)}</small></div>
-      <div class="tomb-years">▸ ${esc(SECTOR_ZH[r.sector] ? SECTOR_ZH[r.sector][0] : r.sector)} / ${esc(r.type || "—")}</div>
-      <div class="tomb-epitaph">「${f.epitaph}」</div>
+      <div class="tomb-name">${esc(f.zh)}<small>${esc(r.name)}</small></div>
+      <div class="tomb-years">▸ ${esc(r.secZh || "—")} / ${esc(r.type || "—")}</div>
+      <div class="tomb-epitaph">「${esc(f.epitaph)}」</div>
       <div class="tomb-chips">
-        <span class="chip chip-cause">${CAUSE_ZH[r.cause >= 0 ? r.cause : 0].icon} ${causeZh(r.cause)}</span>
-        <span class="chip chip-money"><b>${fundLabel}</b></span>
+        <span class="chip chip-cause">${ci.icon} ${esc(ci.zh)}</span>
+        <span class="chip chip-money"><b>${esc(fundLabel)}</b></span>
         <span class="tomb-open">验尸报告 →</span>
       </div>
     </div>`;
   }).join("");
-  $("#featured-grid").querySelectorAll(".tomb").forEach((el) =>
-    el.addEventListener("click", () => openModalByName(el.dataset.name)));
+  bindActivate(grid, ".tomb", (el) => openModalById(Number(el.dataset.id), el));
 }
 renderFeatured();
 
@@ -362,25 +389,11 @@ function dbFiltered() {
   const q = $("#db-search").value.trim().toLowerCase();
   const sec = $("#db-sector").value, cau = $("#db-cause").value, cty = $("#db-country").value;
   const sort = $("#db-sort").value;
-  let list = DATA.filter((r) => {
+  const list = DATA.filter((r) => {
     if (sec && r.sector !== sec) return false;
     if (cau !== "" && String(r.cause) !== cau) return false;
     if (cty && r.country !== cty) return false;
-    if (q) {
-      const searchTarget = (
-        (r.name || "") + " " +
-        (r.zh || "") + " " +
-        (r.epitaph || "") + " " +
-        (r.story || "") + " " +
-        (r.secZh || "") + " " +
-        (r.causeZh || "") + " " +
-        (r.valueEn || "") + " " +
-        (r.deathEn || "") + " " +
-        (r.type || "") + " " +
-        (r.country || "")
-      ).toLowerCase();
-      if (!searchTarget.includes(q)) return false;
-    }
+    if (q && !r._search.includes(q)) return false;
     return true;
   });
   if (sort === "burn") list.sort((a, b) => b.fund - a.fund);
@@ -389,61 +402,96 @@ function dbFiltered() {
   else if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
   return list;
 }
-function renderDB(reset) {
-  if (reset) DB.page = 1;
-  DB.list = dbFiltered();
-  const shown = DB.list.slice(0, DB.page * DB.per);
+function graveCardHtml(r) {
+  return `<div class="grave" tabindex="0" role="button" data-id="${r.id}">
+    <div class="grave-head">
+      <span class="grave-flag">${flag(r.country)}</span>
+      <span class="grave-name">${r.zh ? `${esc(r.zh)} <small style="opacity:0.75;font-size:0.8em">(${esc(r.name)})</small>` : esc(r.name)}</span>
+      <span class="grave-years">${r.sy || "?"}–${r.ey || "?"}</span>
+    </div>
+    <div class="grave-cause-en">${esc(r.deathEn || r.valueEn || "—")}</div>
+    <div class="grave-foot">
+      <span class="chip chip-cause">${esc(causeZh(r.cause))}</span>
+      ${money(r.fund) ? `<span class="chip chip-money"><b>${money(r.fund)}</b></span>` : ""}
+      <span class="chip">${esc(r.secZh || "—")}</span>
+      <span class="chip">${esc(r.country || "未知")}</span>
+    </div>
+  </div>`;
+}
+function updateDbFooter(shownCount) {
   $("#db-meta").innerHTML =
-    `// 匹配到 <b>${DB.list.length}</b> 座墓碑 · 当前展示 <b>${shown.length}</b> 座 · 总计 ${DATA.length} 座`;
-  if (!DB.list.length) {
-    $("#db-grid").innerHTML = `<div class="db-empty">// 查无此尸。换个关键词试试。</div>`;
-    $("#db-more").style.display = "none";
+    `// 匹配到 <b>${DB.list.length}</b> 座墓碑 · 当前展示 <b>${shownCount}</b> 座 · 总计 ${DATA.length} 座`;
+  const grid = $("#db-grid");
+  const oldHint = grid.querySelector(".grave-more");
+  if (oldHint) oldHint.remove();
+  if (shownCount < DB.list.length) {
+    grid.insertAdjacentHTML(
+      "beforeend",
+      `<div class="grave-more" style="grid-column:1/-1">▼ 还有 ${DB.list.length - shownCount} 座墓碑未显示</div>`
+    );
+  }
+  $("#db-more").style.display = shownCount < DB.list.length ? "" : "none";
+}
+function renderDB(reset) {
+  const grid = $("#db-grid");
+  if (reset) {
+    DB.page = 1;
+    DB.list = dbFiltered();
+    if (!DB.list.length) {
+      grid.innerHTML = `<div class="db-empty">// 查无此尸。换个关键词试试。</div>`;
+      $("#db-meta").innerHTML = `// 匹配到 <b>0</b> 座墓碑 · 当前展示 <b>0</b> 座 · 总计 ${DATA.length} 座`;
+      $("#db-more").style.display = "none";
+      return;
+    }
+    const firstChunk = DB.list.slice(0, DB.per);
+    grid.innerHTML = firstChunk.map(graveCardHtml).join("");
+    updateDbFooter(firstChunk.length);
     return;
   }
-  $("#db-grid").innerHTML = shown.map((r) => `
-    <div class="grave" data-name="${esc(r.name)}">
-      <div class="grave-head">
-        <span class="grave-flag">${flag(r.country)}</span>
-        <span class="grave-name">${r.zh ? `${esc(r.zh)} <small style="opacity:0.75;font-size:0.8em">(${esc(r.name)})</small>` : esc(r.name)}</span>
-        <span class="grave-years">${r.sy || "?"}–${r.ey || "?"}</span>
-      </div>
-      <div class="grave-cause-en">${esc(r.deathEn || r.valueEn || "—")}</div>
-      <div class="grave-foot">
-        <span class="chip chip-cause">${causeZh(r.cause)}</span>
-        ${money(r.fund) ? `<span class="chip chip-money"><b>${money(r.fund)}</b></span>` : ""}
-        <span class="chip">${esc(SECTOR_ZH[r.sector] ? SECTOR_ZH[r.sector][0] : r.sector)}</span>
-        <span class="chip">${esc(r.country || "未知")}</span>
-      </div>
-    </div>`).join("") +
-    (shown.length < DB.list.length ? `<div class="grave-more" style="grid-column:1/-1">▼ 还有 ${DB.list.length - shown.length} 座墓碑未显示</div>` : "");
-  $("#db-grid").querySelectorAll(".grave").forEach((el) =>
-    el.addEventListener("click", () => openModalByName(el.dataset.name)));
-  $("#db-more").style.display = shown.length < DB.list.length ? "" : "none";
+  const start = (DB.page - 1) * DB.per;
+  const nextChunk = DB.list.slice(start, DB.page * DB.per);
+  if (!nextChunk.length) return;
+  const oldHint = grid.querySelector(".grave-more");
+  if (oldHint) oldHint.remove();
+  grid.insertAdjacentHTML("beforeend", nextChunk.map(graveCardHtml).join(""));
+  updateDbFooter(Math.min(DB.page * DB.per, DB.list.length));
 }
 function initDBOptions() {
-  const secs = [...new Set(DATA.map((r) => r.sector).filter(Boolean))].sort();
+  const secCounts = new Map(), causeCounts = new Map(), ctyCounts = new Map();
+  DATA.forEach((r) => {
+    if (r.sector) secCounts.set(r.sector, (secCounts.get(r.sector) || 0) + 1);
+    if (r.cause >= 0) causeCounts.set(r.cause, (causeCounts.get(r.cause) || 0) + 1);
+    if (r.country) ctyCounts.set(r.country, (ctyCounts.get(r.country) || 0) + 1);
+  });
+  const secs = [...secCounts.keys()].sort();
   $("#db-sector").innerHTML = `<option value="">全部行业</option>` + secs.map((s) =>
-    `<option value="${esc(s)}">${esc(SECTOR_ZH[s] ? SECTOR_ZH[s][0] : s)}（${DATA.filter((r) => r.sector === s).length}）</option>`).join("");
-  $("#db-cause").innerHTML = `<option value="">全部死因</option>` + CAUSE_ZH.map((c, i) => {
-    const n = DATA.filter((r) => r.cause === i).length;
-    return `<option value="${i}">${c.icon} ${c.zh}（${n}）</option>`;
-  }).join("");
-  const cts = [...new Set(DATA.map((r) => r.country).filter(Boolean))].sort();
+    `<option value="${esc(s)}">${esc(SECTOR_ZH[s] ? SECTOR_ZH[s][0] : s)}（${secCounts.get(s)}）</option>`).join("");
+  $("#db-cause").innerHTML = `<option value="">全部死因</option>` + CAUSE_ZH.map((c, i) =>
+    `<option value="${i}">${c.icon} ${esc(c.zh)}（${causeCounts.get(i) || 0}）</option>`).join("");
+  const cts = [...ctyCounts.keys()].sort();
   $("#db-country").innerHTML = `<option value="">全部国家</option>` + cts.map((c) =>
-    `<option value="${esc(c)}">${flag(c)} ${esc(c)}（${DATA.filter((r) => r.country === c).length}）</option>`).join("");
-  ["db-search", "db-sector", "db-cause", "db-country"].forEach((id) =>
-    $("#" + id).addEventListener("input", () => renderDB(true)));
-  $("#db-sort").addEventListener("change", () => renderDB(true));
+    `<option value="${esc(c)}">[${esc(countryCode(c))}] ${esc(c)}（${ctyCounts.get(c)}）</option>`).join("");
+
+  let searchTimer = null;
+  $("#db-search").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => renderDB(true), 160);
+  });
+  ["db-sector", "db-cause", "db-country", "db-sort"].forEach((id) =>
+    $("#" + id).addEventListener("change", () => renderDB(true)));
   $("#db-more").addEventListener("click", () => { DB.page++; renderDB(false); });
+  bindActivate($("#db-grid"), ".grave", (el) => openModalById(Number(el.dataset.id), el));
   renderDB(true);
 }
 initDBOptions();
 
-/* ---------- 弹窗 ---------- */
-const mask = $("#modal-mask"), mbody = $("#modal-body");
+/* ---------- 弹窗 + 无障碍焦点 + URL 深链 ---------- */
+const mask = $("#modal-mask"), mbody = $("#modal-body"), closeBtn = $("#modal-close");
+let lastTrigger = null;
+
 function scoreBlock(r) {
   if (!r.diff && !r.scal && !r.mp) return "";
-  const cell = (v, k) => `<div class="aut-score"><div class="v">${v || "?"}</div><div class="k">${k}</div></div>`;
+  const cell = (v, k) => `<div class="aut-score"><div class="v">${esc(v || "?")}</div><div class="k">${esc(k)}</div></div>`;
   return `<div class="aut-h">重生评估 // REBUILD SCORE</div>
     <div class="aut-scores">
       ${cell(r.diff ? r.diff + " / 5" : "?", "重建难度")}
@@ -451,31 +499,46 @@ function scoreBlock(r) {
       ${cell(r.mp ? MP_ZH[r.mp] : "?", "市场潜力")}
     </div>`;
 }
-function openModal(r, featuredExtra) {
+function syncModalUrl(id, pushHistory) {
+  if (location.protocol === "file:" || !window.history || !history.pushState) return;
+  try {
+    const url = new URL(location.href);
+    if (id == null) url.searchParams.delete("id");
+    else url.searchParams.set("id", String(id));
+    if (url.href === location.href) return;
+    if (pushHistory) history.pushState({ modalId: id }, "", url);
+    else history.replaceState({ modalId: id }, "", url);
+  } catch { /* ignore */ }
+}
+function openModal(r, featuredExtra, triggerEl, pushHistory = true) {
   const f = featuredExtra || null;
-  const secZh = SECTOR_ZH[r.sector] ? SECTOR_ZH[r.sector][0] : r.sector;
+  const ci = causeInfo(r.cause);
   const fundLabel = f && f.metricLabel ? f.metricLabel : "融资";
+  lastTrigger = triggerEl || document.activeElement;
   mbody.innerHTML = `
-    <div class="aut-head">
-      <span class="aut-flag">${flag(r.country)}</span>
-      <span class="aut-name">${f ? f.zh : esc(r.name)}<small>${esc(r.name)}</small></span>
+    <div class="aut-head-bar">
+      <div class="aut-head">
+        <span class="aut-flag">${flag(r.country)}</span>
+        <span class="aut-name" id="modal-title">${f ? esc(f.zh) : esc(r.name)}<small>${esc(r.name)}</small></span>
+      </div>
+      <button type="button" class="aut-share" id="modal-share">🔗 复制分享链接</button>
     </div>
     <div class="aut-years">▸ 生卒 ${r.sy || "?"} — ${r.ey || "?"}（享年 ${(r.ey && r.sy) ? r.ey - r.sy : "?"} 年）</div>
-    ${f ? `<div class="aut-quote">「${f.epitaph}」</div>` : ""}
+    ${f ? `<div class="aut-quote">「${esc(f.epitaph)}」</div>` : ""}
     <div class="aut-meta">
-      <span class="chip chip-cause">${CAUSE_ZH[r.cause >= 0 ? r.cause : 0].icon} ${causeZh(r.cause)}</span>
-      ${money(r.fund) ? `<span class="chip chip-money"><b>${fundLabel} ${money(r.fund)}</b></span>` : ""}
-      <span class="chip">${esc(secZh || "—")}</span>
+      <span class="chip chip-cause">${ci.icon} ${esc(ci.zh)}</span>
+      ${money(r.fund) ? `<span class="chip chip-money"><b>${esc(fundLabel)} ${money(r.fund)}</b></span>` : ""}
+      <span class="chip">${esc(r.secZh || "—")}</span>
       <span class="chip">${esc(r.type || "—")}</span>
       <span class="chip">${esc(r.country || "未知")}</span>
     </div>
     ${f ? `
       <div class="aut-h">验尸报告 // AUTOPSY</div>
-      <p class="aut-p">${f.story}</p>
+      <p class="aut-p">${esc(f.story)}</p>
       <div class="aut-h">它曾以为 // VALUE PROP</div>
-      <p class="aut-p">${f.valueZh}</p>
+      <p class="aut-p">${esc(f.valueZh)}</p>
       <div class="aut-h red">它死于 // CAUSE OF DEATH</div>
-      <p class="aut-p">${f.deathZh}</p>
+      <p class="aut-p">${esc(f.deathZh)}</p>
     ` : ""}
     ${scoreBlock(r)}
     ${f
@@ -484,18 +547,73 @@ function openModal(r, featuredExtra) {
          ${r.deathEn ? `<div class="aut-h red">它死于 // CAUSE OF DEATH</div><div class="aut-en">${esc(r.deathEn)}</div>` : ""}
          ${r.desc ? `<div class="aut-h">完整档案 // FULL RECORD（英文原档，免费阅读）</div><div class="aut-en">${esc(r.desc)}</div>` : ""}`
     }`;
+  const shareBtn = $("#modal-share");
+  if (shareBtn) {
+    shareBtn.addEventListener("click", async () => {
+      const shareUrl = location.protocol === "file:" ? location.href : new URL(`?id=${r.id}`, location.href).href;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        shareBtn.textContent = "✓ 链接已复制";
+      } catch {
+        shareBtn.textContent = shareUrl;
+      }
+      setTimeout(() => { if (shareBtn.isConnected) shareBtn.textContent = "🔗 复制分享链接"; }, 1800);
+    });
+  }
   mask.hidden = false;
+  mask.scrollTop = 0;
   document.body.style.overflow = "hidden";
+  syncModalUrl(r.id, pushHistory);
+  closeBtn.focus();
+}
+function closeModal(updateUrl = true) {
+  if (mask.hidden) return;
+  mask.hidden = true;
+  document.body.style.overflow = "";
+  if (updateUrl) syncModalUrl(null, false);
+  if (lastTrigger && typeof lastTrigger.focus === "function" && lastTrigger.isConnected) {
+    lastTrigger.focus();
+  }
+  lastTrigger = null;
+}
+function openModalById(id, triggerEl, pushHistory = true) {
+  const r = DATA[id];
+  if (!r) return;
+  const f = FEATURED_MAP.get(r.name);
+  openModal(r, f, triggerEl, pushHistory);
 }
 function openModalByName(name) {
   const r = DATA.find((x) => x.name === name);
-  if (!r) return;
-  const f = FEATURED.find((x) => x.name === name);
-  openModal(r, f);
+  if (r) openModalById(r.id);
 }
-$("#modal-close").addEventListener("click", () => { mask.hidden = true; document.body.style.overflow = ""; });
-mask.addEventListener("click", (e) => { if (e.target === mask) { mask.hidden = true; document.body.style.overflow = ""; } });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !mask.hidden) { mask.hidden = true; document.body.style.overflow = ""; } });
+closeBtn.addEventListener("click", () => closeModal(true));
+mask.addEventListener("click", (e) => { if (e.target === mask) closeModal(true); });
+document.addEventListener("keydown", (e) => {
+  if (mask.hidden) return;
+  if (e.key === "Escape") { closeModal(true); return; }
+  if (e.key === "Tab") {
+    const focusables = [...mask.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])')];
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+window.addEventListener("popstate", () => {
+  const idParam = new URLSearchParams(location.search).get("id");
+  if (idParam !== null && /^\d+$/.test(idParam) && DATA[Number(idParam)]) {
+    openModalById(Number(idParam), null, false);
+  } else {
+    closeModal(false);
+  }
+});
+(function openFromUrl() {
+  if (location.protocol === "file:") return;
+  const idParam = new URLSearchParams(location.search).get("id");
+  if (idParam !== null && /^\d+$/.test(idParam) && DATA[Number(idParam)]) {
+    openModalById(Number(idParam), null, false);
+  }
+})();
 
 /* ---------- 控制台彩蛋 ---------- */
 console.log("%c☠ 创业坟场 · LOOT DROP 中文版", "font-size:18px;color:#00e5ff;font-weight:bold");

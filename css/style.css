@@ -539,3 +539,29 @@ a { color: var(--cyan); text-decoration: none; }
   .aut-scores { grid-template-columns: repeat(3, 1fr); }
   .db-grid { grid-template-columns: 1fr; }
 }
+
+/* ============ 无障碍焦点与分享按钮 ============ */
+.burn-row:focus-visible, .sector-card:focus-visible, .tomb:focus-visible, .grave:focus-visible, .aut-share:focus-visible, .modal-close:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.aut-head-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.aut-share {
+  background: rgba(0, 229, 255, 0.08);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  color: var(--cyan);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.aut-share:hover {
+  background: rgba(0, 229, 255, 0.16);
+}
