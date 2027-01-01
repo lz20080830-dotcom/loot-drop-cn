@@ -7,7 +7,7 @@
 
 ## 在线访问
 
-GitHub Pages: **https://lz20080830-dotcom.github.io/loot-drop-cn/**
+GitHub Pages: **https://qiji.loc.cc/loot-drop-cn/**
 
 ## 功能
 
